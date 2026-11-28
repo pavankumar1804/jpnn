@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDown, ArrowLeft, ArrowRight, Volume2, VolumeX, Volume1, Plane, Sparkles, Ticket, ChevronRight, X, Menu, Heart, Wind, Moon, Sun, Coffee, TrainFront, Camera, Flower2, Gift, Cloud, Bird, Waves, Compass, Play, Pause, RotateCcw } from 'lucide-react';
+import { gsap } from 'gsap';
 import './style.css';
 
 const chapters = [
@@ -154,11 +155,31 @@ function Arrival({onNext}) {
   const progressRef=useRef(0);
   const pausedRef=useRef(false);
   const stationRef=useRef(0);
+  const reducedMotionRef=useRef(false);
   const stops=[{name:'NARITA'},{name:'UENO'},{name:'TOKYO'}];
   const restart=()=>{speedRef.current=0;targetRef.current=0;progressRef.current=0;stationRef.current=0;pausedRef.current=false;setSpeed(0);setDistance(0);setStation(0);setPaused(false);setDoorsOpen(true)};
   const accelerate=()=>{if(stationRef.current>=2){onNext();return;}if(pausedRef.current){pausedRef.current=false;setPaused(false)}setDoorsOpen(false);targetRef.current=260;};
   const brake=()=>{targetRef.current=0;};
   const togglePause=()=>{const next=!pausedRef.current;pausedRef.current=next;setPaused(next);};
+
+  useEffect(()=>{
+    const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update=()=>{reducedMotionRef.current=media.matches};
+    update();
+    media.addEventListener?.('change',update);
+    return()=>media.removeEventListener?.('change',update);
+  },[]);
+
+  useEffect(()=>{
+    if(reducedMotionRef.current)return;
+    gsap.fromTo('.train-game-scene .game-station',{y:8,opacity:.35},{y:0,opacity:1,duration:.55,ease:'power2.out'});
+  },[station]);
+
+  useEffect(()=>{
+    if(reducedMotionRef.current)return;
+    if(doorsOpen)gsap.fromTo('.train-game-scene .cabin-door-glow',{scaleX:.15,opacity:0},{scaleX:1,opacity:.8,duration:.65,ease:'power2.out'});
+  },[doorsOpen]);
+
   useEffect(()=>{
     let raf=0,alive=true,last=0,uiStamp=0;
     const tick=(now)=>{
@@ -166,7 +187,15 @@ function Arrival({onNext}) {
       const dt=Math.min((now-last)/1000||0,0.05);last=now;
       if(!pausedRef.current){
         const current=speedRef.current,target=targetRef.current;
-        speedRef.current += (target-current)*Math.min(1,dt*1.35);
+        if(reducedMotionRef.current){
+          speedRef.current=target;
+        }else if(target>current){
+          const acceleration=(target-current)*Math.min(1,dt*.72);
+          speedRef.current+=acceleration;
+        }else{
+          const braking=(target-current)*Math.min(1,dt*2.35);
+          speedRef.current+=braking;
+        }
         if(Math.abs(speedRef.current-target)<.25)speedRef.current=target;
         if(speedRef.current>0){
           const nextProgress=Math.min(100,progressRef.current+(speedRef.current/320)*5.4*dt);
@@ -241,7 +270,7 @@ function Surprise({kind,onClose,onCollect}) {
     <div className="clip-sky"/><div className="clip-horizon"/><div className="clip-orbit orbit-one"/><div className="clip-orbit orbit-two"/><div className="clip-platform"><div className="clip-platform-top"/></div>
     {kind==='festival'?<div className="festival-night"><FireworksCanvas key={replay} launchSignal={launchSignal} styleName={fireworkStyle}/><span>FESTIVAL NIGHT</span></div>:<><div className="clip-prop clip-prop-back">{kind==='vending'?'🍹':scene.items[0][0]}</div><div className="clip-prop clip-prop-main">{kind==='vending'?<div className="vending-model"><div className="vm-header">JAPAN DRINKS</div><div className="vm-glass">{scene.items.slice(0,4).map((x,i)=><i key={i}>{x[0]}</i>)}</div><div className="vm-controls"><i/><i/><i/></div><div className="vm-slot"/></div>:kind==='tea'?<div className="tea-model"><div className="tea-steam"/><div className="tea-bowl">🍵</div></div>:scene.items[Math.max(0,selected)][0]}</div><div className="clip-prop clip-prop-front">{scene.items[1]?.[0]||'✨'}</div><div className="clip-prop clip-prop-side">{scene.items[2]?.[0]||'✨'}</div></>}
     <div className="clip-particles"><i/><i/><i/><i/><i/><i/><i/><i/></div>
-    <div className="selection-panel"><div className="selection-title"><span>{scene.label}</span><small>{scene.action}</small></div><div className="selection-grid">{scene.items.map((x,i)=><button key={x[1]} className={selected===i?'chosen':''} onClick={()=>{setSelected(i);setDispensed(false)}}><b>{x[0]}</b><span>{x[1]}</span><small>{x[2]}</small></button>)}</div>{kind==='festival'&&<div className="firework-styles">{[['gold','GOLDEN BURST'],['pink','SAKURA PINK'],['blue','BLUE STAR'],['rainbow','RAINBOW']].map(([v,label])=><button key={v} className={fireworkStyle===v?'active':''} onClick={()=>setFireworkStyle(v)}>{label}</button>)}</div>}{kind==='festival'&&<button className="festival-launch-all" onClick={()=>{setLaunchSignal(v=>v+1);setDispensed(true);onCollect?.(`Fireworks · ${fireworkStyle}`)}}>🎆 LAUNCH FIREWORKS <ArrowRight size={14}/></button>}{selected>=0&&<div className={`selection-result ${dispensed?'dispensed':''}`}><span className="result-object">{item[0]}</span><div><b>{dispensed?(kind==='vending'?'ITEM DISPENSED':kind==='festival'?'FIREWORK LAUNCHED':'ADDED TO YOUR EXPERIENCE'):item[1]}</b><small>{dispensed?'Enjoy your little Japan moment.':`Ready · ${item[2]}`}</small></div><button onClick={()=>{setDispensed(true);onCollect?.(item[1]);if(kind==='festival')setLaunchSignal(v=>v+1)}}>{kind==='vending'?'DISPENSE':kind==='festival'?'LAUNCH':'SELECT'} <ArrowRight size={13}/></button></div>}</div>
+    <div className="selection-panel"><div className="selection-title"><span>{scene.label}</span><small>{scene.action}</small></div><div className="selection-grid">{scene.items.map((x,i)=><button key={x[1]} className={selected===i?'chosen':''} onClick={()=>{setSelected(i);setDispensed(false)}}><b>{x[0]}</b><span>{x[1]}</span><small>{x[2]}</small></button>)}</div>{kind==='festival'&&<div className="firework-styles">{[['gold','GOLDEN BURST'],['pink','SAKURA PINK'],['blue','BLUE STAR'],['rainbow','RAINBOW']].map(([v,label])=><button key={v} className={fireworkStyle===v?'active':''} onClick={()=>setFireworkStyle(v)}>{label}</button>)}</div>}{kind==='festival'&&<button className="festival-launch-all" onClick={()=>{setSelected(1);setLaunchSignal(v=>v+1);setDispensed(true);onCollect?.(`Fireworks · ${fireworkStyle}`)}}>🎆 LAUNCH FIREWORKS <ArrowRight size={14}/></button>}{selected>=0&&<div className={`selection-result ${dispensed?'dispensed':''}`}><span className="result-object">{item[0]}</span><div><b>{dispensed?(kind==='vending'?'ITEM DISPENSED':kind==='festival'?'FIREWORK LAUNCHED':'ADDED TO YOUR EXPERIENCE'):item[1]}</b><small>{dispensed?'Enjoy your little Japan moment.':`Ready · ${item[2]}`}</small></div><button onClick={()=>{setDispensed(true);onCollect?.(item[1]);if(kind==='festival')setLaunchSignal(v=>v+1)}}>{kind==='vending'?'DISPENSE':kind==='festival'?'LAUNCH':'SELECT'} <ArrowRight size={13}/></button></div>}</div>
     <button className="clip-replay" onClick={()=>{setReplay(v=>v+1);setSelected(-1);setDispensed(false)}}><RotateCcw size={14}/> REPLAY SCENE</button>
   </div></div>;
 }
@@ -255,50 +284,61 @@ function FireworksCanvas({launchSignal=0,styleName='gold',className='festival-fi
     if(!canvas) return;
     const ctx=canvas.getContext('2d');
     if(!ctx) return;
-    let width=0,height=0,raf=0,alive=true,particles=[];
+    let width=0,height=0,raf=0,alive=true,particles=[],trails=[];
+    let draw=()=>{};
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const resize=()=>{
       const rect=canvas.getBoundingClientRect();
       const dpr=Math.min(window.devicePixelRatio||1,2);
       width=Math.max(1,rect.width); height=Math.max(1,rect.height);
       canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
       ctx.setTransform(dpr,0,0,dpr,0,0);
+      if(reducedMotion)draw();
     };
     const burst=(x=width*(.18+Math.random()*.64),y=height*(.12+Math.random()*.48))=>{
       if(!alive||!width||!height)return;
       const palettes={gold:['#ffd16e','#fff0b8','#ff9b45'],pink:['#ff78b7','#ffd0e5','#ffb0ca'],blue:['#6edcff','#9daaff','#e5f8ff'],rainbow:['#ff6868','#ffc65d','#7ce7a1','#69c9ff','#c58aff']};
-      const colors=palettes[styleRef.current]||palettes.gold; const color=colors[Math.floor(Math.random()*colors.length)];
-      const count=64;
+      const colors=palettes[styleRef.current]||palettes.gold;
+      const base=colors[Math.floor(Math.random()*colors.length)];
+      const count=reducedMotion?28:88;
       for(let i=0;i<count;i++){
-        const angle=(Math.PI*2*i/count)+(Math.random()-.5)*.05;
-        const velocity=1.4+Math.random()*3.2;
-        particles.push({x,y,vx:Math.cos(angle)*velocity,vy:Math.sin(angle)*velocity,life:72+Math.random()*24,max:96,color,size:.9+Math.random()*1.7});
+        const angle=(Math.PI*2*i/count)+(Math.random()-.5)*.075;
+        const velocity=(reducedMotion?1.2:1.5)+Math.random()*3.6;
+        const color=colors[Math.floor(Math.random()*colors.length)]||base;
+        particles.push({x,y,px:x,py:y,vx:Math.cos(angle)*velocity,vy:Math.sin(angle)*velocity,life:reducedMotion?120:82+Math.random()*38,max:120,color,size:.8+Math.random()*1.8,twinkle:Math.random()*Math.PI*2});
       }
-      if(particles.length>520)particles.splice(0,particles.length-520);
+      if(particles.length>650)particles.splice(0,particles.length-650);
+      if(reducedMotion)draw();
     };
     burstRef.current=burst;
     resize();
     const onPointer=e=>{const r=canvas.getBoundingClientRect();burst(e.clientX-r.left,e.clientY-r.top)};
     canvas.addEventListener('pointerdown',onPointer);
-    const resizeObserver=new ResizeObserver(resize); resizeObserver.observe(canvas);
-    const draw=()=>{
+    const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(canvas);
+    draw=()=>{
       if(!alive)return;
       ctx.clearRect(0,0,width,height);
       particles=particles.filter(p=>p.life>0);
       for(const p of particles){
-        p.x+=p.vx; p.y+=p.vy; p.vx*=.992; p.vy=p.vy*.992+.018; p.life--;
-        ctx.globalAlpha=Math.max(0,p.life/p.max);
-        ctx.fillStyle=p.color; ctx.shadowBlur=10; ctx.shadowColor=p.color;
+        p.px=p.x;p.py=p.y;
+        p.x+=p.vx;p.y+=p.vy;
+        p.vx*=.992;p.vy=p.vy*.992+.038;
+        p.life--;
+        const alpha=Math.max(0,p.life/p.max);
+        const pulse=.72+.28*Math.sin(p.twinkle+p.life*.16);
+        ctx.globalAlpha=alpha*pulse;
+        ctx.strokeStyle=p.color;ctx.fillStyle=p.color;ctx.shadowBlur=reducedMotion?4:12;ctx.shadowColor=p.color;
+        ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(p.x,p.y);ctx.stroke();
         ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
       }
       ctx.globalAlpha=1;ctx.shadowBlur=0;
-      raf=requestAnimationFrame(draw);
+      if(!reducedMotion)raf=requestAnimationFrame(draw);
     };
-    // Start with a visible burst so the festival unmistakably contains fireworks.
-    burst(width*.32,height*.3); burst(width*.7,height*.22);
-    raf=requestAnimationFrame(draw);
-    const timer=window.setInterval(()=>burst(),2100);
+    burst(width*.28,height*.28); burst(width*.72,height*.22); burst(width*.52,height*.36);
+    if(reducedMotion){draw();}else{raf=requestAnimationFrame(draw)}
+    const timer=reducedMotion?0:window.setInterval(()=>burst(),2200);
     const onWindowResize=()=>resize();window.addEventListener('resize',onWindowResize);
-    return()=>{alive=false;cancelAnimationFrame(raf);clearInterval(timer);canvas.removeEventListener('pointerdown',onPointer);window.removeEventListener('resize',onWindowResize);resizeObserver.disconnect();particles=[];burstRef.current=()=>{};};
+    return()=>{alive=false;cancelAnimationFrame(raf);if(timer)clearInterval(timer);canvas.removeEventListener('pointerdown',onPointer);window.removeEventListener('resize',onWindowResize);resizeObserver.disconnect();particles=[];trails=[];burstRef.current=()=>{};};
   },[]);
   useEffect(()=>{if(launchSignal>0)burstRef.current()},[launchSignal]);
   return <canvas ref={canvasRef} className={className} aria-label="Interactive fireworks; tap or click the sky to launch"/>;
